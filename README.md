@@ -17,7 +17,7 @@
 
 ## Purpose
 
-A duplicate order means a customer is charged twice and the shop ships twice. In this project, **one checkout attempt creates exactly one order** — even with double-clicks, slow networks, retries, lost responses, page reloads, or 20 simultaneous requests.
+A duplicate order means a customer is charged twice and the shop ships twice. In this project, **one checkout attempt creates exactly one order**, even with double-clicks, slow networks, retries, lost responses, page reloads, or 20 simultaneous requests.
 
 ## What I built
 
@@ -30,11 +30,11 @@ A duplicate order means a customer is charged twice and the shop ships twice. In
 ## How it prevents duplicates
 
 1. Frontend creates one UUID `Idempotency-Key` per cart and reuses it on every retry.
-2. Backend stores `(customer_id, key)` with a **unique constraint**, plus a SHA-256 hash of the request body — in the **same transaction** as the order.
+2. Backend stores `(customer_id, key)` with a **unique constraint**, plus a SHA-256 hash of the request body, in the **same transaction** as the order.
 3. Same key + same body → the original stored response is returned.
 4. Same key + different body → rejected with `422`.
 5. Concurrent requests wait on the database row lock, then get the committed result.
-6. If anything fails before commit, everything rolls back — a retry is safe.
+6. If anything fails before commit, everything rolls back, a retry is safe.
 7. After a reload, the saved cart + key are restored and resent automatically.
 
 **Stack:** React + Vite + plain CSS · Django REST Framework · PostgreSQL 16 · Gunicorn · Caddy (automatic HTTPS) · Docker Compose. Deliberately no Kafka/Redis/microservices.
@@ -56,7 +56,7 @@ A duplicate order means a customer is charged twice and the shop ships twice. In
 | Cart + customer ID + key in `sessionStorage`; auto-resend after reload | Refresh resumes the same attempt instead of ordering twice. |
 | Shared key across tabs (`localStorage`, 30-min expiry) | Two tabs, same cart → one order. |
 | Per-browser customer ID, hidden field | Simpler checkout; no typed/wrong IDs. |
-| UUID fallback for insecure HTTP | `crypto.randomUUID()` is missing on HTTP — this caused a blank page, now fixed. |
+| UUID fallback for insecure HTTP | `crypto.randomUUID()` is missing on HTTP, this caused a blank page, now fixed. |
 | Django ORM, plain CSS | Guarantees come from PostgreSQL; ORM exposes them. Semantic CSS is easier to read than long utility strings. |
 | Caddy for HTTPS | Automatic certificate + renewal and `/api` proxy. |
 
@@ -74,7 +74,7 @@ docker compose up -d --build
 
 Open https://oneorder.abdnoman.com (ports 80/443 open, DB port **5434 kept closed**).
 
-> Lesson: PostgreSQL applies its password only when the volume is first created. Changing `.env` afterwards breaks logins — revert the password or reset the demo volume.
+> Lesson: PostgreSQL applies its password only when the volume is first created. Changing `.env` afterwards breaks logins, revert the password or reset the demo volume.
 
 **Local development:**
 
@@ -92,7 +92,7 @@ curl -X POST https://oneorder.abdnoman.com/api/checkout/ \
   -d '{"customer_id":"c1","currency":"BDT","items":[{"sku":"JKT-001","quantity":1,"unit_price_cents":300000}]}'
 ```
 
-Send twice with the same key — same order both times.
+Send twice with the same key, same order both times.
 
 ## Tests
 
@@ -105,7 +105,7 @@ Backend concurrency tests use 20 real threads on real PostgreSQL. Frontend tests
 
 ## Limitations
 
-- No authentication — customer ID is per-browser, not a logged-in user (not in the brief).
+- No authentication, customer ID is per-browser, not a logged-in user (not in the brief).
 - DB idempotency keys never expire (browser shared keys expire in 30 min).
 - No Playwright browser E2E test; behaviour is covered by component/API tests and verified live.
 
