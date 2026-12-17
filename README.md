@@ -11,8 +11,6 @@
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
 ![HTTPS](https://img.shields.io/badge/HTTPS-Caddy-22c55e?logo=caddy&logoColor=white)
 
-[Live website](https://oneorder.abdnoman.com) · [GitHub](https://github.com/nomancsediu/oneorder)
-
 </div>
 
 ---
