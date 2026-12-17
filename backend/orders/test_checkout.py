@@ -49,7 +49,7 @@ class CheckoutApiTests(TestCase):
         self.post(key=self.key)
         r = self.post(data=payload(qty=5), key=self.key)
         self.assertEqual(r.status_code, 422)
-        self.assertEqual(r.json()['error'], 'idempotency_key_reused')
+        self.assertEqual(r.json()['error']['code'], 'idempotency_key_reused')
         self.assertEqual(Order.objects.count(), 1)
 
     def test_same_key_for_different_customer_creates_separate_order(self):
@@ -66,7 +66,24 @@ class CheckoutApiTests(TestCase):
     def test_missing_key_is_rejected(self):
         r = self.post(key=None)
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(r.json()['error'], 'invalid_idempotency_key')
+        self.assertEqual(r.json()['error']['code'], 'invalid_idempotency_key')
+
+    def test_validation_error_has_field_details(self):
+        r = self.post(data=payload(qty=0), key=self.key)
+        body = r.json()
+        self.assertEqual(body['error']['code'], 'validation_error')
+        self.assertIn('items', body['error']['details'])
+
+    def test_unexpected_failure_returns_json_without_internals(self):
+        client = APIClient(raise_request_exception=False)
+        with mock.patch(
+            'orders.services.OrderItem.objects.bulk_create',
+            side_effect=RuntimeError('secret internals'),
+        ):
+            r = client.post(URL, payload(), format='json', HTTP_IDEMPOTENCY_KEY=self.key)
+        self.assertEqual(r.status_code, 500)
+        self.assertEqual(r.json()['error']['code'], 'internal_error')
+        self.assertNotIn('secret internals', r.content.decode())
 
     def test_non_uuid_key_is_rejected(self):
         r = self.post(key='not-a-uuid')
