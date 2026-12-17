@@ -1,3 +1,5 @@
+import { randomUuid } from './checkout.js';
+
 // Browser storage for the checkout.
 //
 // - sessionStorage (per tab): the in-progress attempt (cart, customer ID, key).
@@ -23,7 +25,7 @@ function storage(name) {
 }
 
 function newCustomerId() {
-  return `cust_${crypto.randomUUID()}`;
+  return `cust_${randomUuid()}`;
 }
 
 // --- In-progress attempt (sessionStorage) ---

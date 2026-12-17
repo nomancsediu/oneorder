@@ -1,5 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
-import { submitCheckout, payloadFingerprint } from './checkout.js';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { submitCheckout, payloadFingerprint, newIdempotencyKey } from './checkout.js';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const KEY = '5b1b8f1e-2d2a-4a5e-9a8e-1f2b3c4d5e6f';
 const payload = {
@@ -88,5 +92,17 @@ describe('payloadFingerprint', () => {
     const changed = { ...payload, items: [{ ...payload.items[0], quantity: 2 }] };
     expect(payloadFingerprint(payload)).toBe(payloadFingerprint(same));
     expect(payloadFingerprint(payload)).not.toBe(payloadFingerprint(changed));
+  });
+});
+
+describe('newIdempotencyKey on insecure HTTP', () => {
+  it('still returns a version 4 UUID when crypto.randomUUID is missing', () => {
+    const realCrypto = globalThis.crypto;
+    vi.stubGlobal('crypto', {
+      getRandomValues: (array) => realCrypto.getRandomValues(array),
+    });
+
+    const key = newIdempotencyKey();
+    expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 });
