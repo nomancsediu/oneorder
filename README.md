@@ -1,11 +1,16 @@
 # ONEORDER
 
-Idempotent order processing for e-commerce checkout. One customer checkout
-creates exactly one order, even with double clicks, network retries, lost
-responses or concurrent requests.
+ONEORDER is a small order processing system built with React, Django REST Framework and PostgreSQL.
 
-Stack: React + Vite + Tailwind CSS (frontend), Django REST Framework (backend),
-PostgreSQL 16 (database), Docker Compose (local development).
+The main goal is simple: one checkout attempt should create only one order, even when customers double-click, face slow networks, retry requests or reload the page.
+
+The system uses UUID-based idempotency keys, database constraints, atomic transactions and request fingerprinting to prevent duplicate orders.
+
+It also includes real PostgreSQL concurrency tests to verify the behaviour under simultaneous requests.
+
+The project focuses on practical software engineering decisions rather than unnecessary infrastructure.
+
+Stack: React + Vite (frontend, plain CSS), Django REST Framework (backend), PostgreSQL 16 (database), Docker Compose (local development).
 
 ## How duplicates are prevented
 

@@ -4,121 +4,166 @@ import {
   payloadFingerprint,
   submitCheckout,
 } from './checkout.js';
-import { clearAttempt, loadAttempt, saveAttempt } from './attemptStorage.js';
+import {
+  clearAttempt,
+  findKeyForCart,
+  forgetKeyForCart,
+  getCustomerId,
+  loadAttempt,
+  rememberKeyForCart,
+  saveAttempt,
+} from './attemptStorage.js';
 
-// Sample catalog for the demo. Prices are placeholders, not real products.
+// Demo catalog. Names are Bangladeshi e-commerce style. Prices are in taka.
+// Money is stored as integer minor units (poisha): 3000 taka = 300000.
+// Images live in frontend/public/products/.
+const CURRENCY = 'BDT';
+
 export const PRODUCTS = [
-  { sku: 'BOOK-001', name: 'Paperback notebook', priceCents: 1250 },
-  { sku: 'PEN-002', name: 'Fine liner pen (pack of 3)', priceCents: 480 },
-  { sku: 'BAG-003', name: 'Canvas tote bag', priceCents: 1900 },
+  {
+    sku: 'JKT-001',
+    name: "Men's Bomber Jacket",
+    priceCents: 300000,
+    image: '/products/jacket.png',
+    alt: 'Beige bomber jacket',
+  },
+  {
+    sku: 'GLV-002',
+    name: 'Touch Screen Winter Gloves',
+    priceCents: 20000,
+    image: '/products/gloves.png',
+    alt: 'Black knit touch screen gloves',
+  },
+  {
+    sku: 'HOD-003',
+    name: 'Black Hoodie',
+    priceCents: 150000,
+    image: '/products/hoodie.png',
+    alt: 'Black hoodie',
+  },
 ];
 
-export function formatMoney(cents) {
-  return `$${(cents / 100).toFixed(2)}`;
+function formatMoney(cents) {
+  return `৳${(cents / 100).toLocaleString('en-US')}`;
 }
 
-const inputClass =
-  'h-11 w-full rounded-lg border border-slate-400 bg-white px-3 text-base text-slate-900 ' +
-  'transition-colors duration-150 hover:border-slate-500 ' +
-  'focus-visible:border-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/40 ' +
-  'disabled:cursor-not-allowed disabled:bg-slate-50 disabled:opacity-60';
-
-const buttonClass =
-  'h-11 rounded-lg bg-blue-600 px-5 text-base font-medium text-white ' +
-  'transition-colors duration-150 hover:bg-blue-700 ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 ' +
-  'disabled:cursor-not-allowed disabled:bg-slate-300';
+const MAX_QUANTITY = 100;
 
 export default function App({ submit = submitCheckout }) {
-  // Restore the in-progress attempt after a reload, if there is one.
-  const [initial] = useState(() => loadAttempt() ?? {});
-  const [quantities, setQuantities] = useState(initial.quantities ?? {});
-  const [customerId, setCustomerId] = useState(initial.customerId ?? 'customer-1');
-  const [restored, setRestored] = useState(Boolean(initial.key));
-  const [state, setState] = useState({ phase: 'idle' });
+  // Saved attempt from a previous page load, if there is one.
+  const [saved] = useState(() => loadAttempt() ?? {});
+
+  const [quantities, setQuantities] = useState(saved.quantities ?? {});
+  // Reuse the saved customer ID, so a reload keeps the same (customer, key) pair
+  // even if localStorage is unavailable.
+  const [customerId] = useState(() => saved.customerId ?? getCustomerId());
+  // True only while a reloaded attempt is being confirmed.
+  const [isResumed, setIsResumed] = useState(Boolean(saved.key));
+  const [phase, setPhase] = useState({ name: 'idle' });
 
   // Refs, not state: a second click in the same tick must see the first one.
-  const inFlight = useRef(false);
-  const attempt = useRef({ key: initial.key ?? null, fingerprint: initial.fingerprint ?? null });
+  const requestInFlight = useRef(false);
+  const attempt = useRef({ key: saved.key ?? null, fingerprint: saved.fingerprint ?? null });
 
-  // Persist the cart and the key on every change, so a reload resumes the same attempt.
+  const items = PRODUCTS
+    .filter((product) => quantities[product.sku] > 0)
+    .map((product) => ({
+      sku: product.sku,
+      quantity: quantities[product.sku],
+      unit_price_cents: product.priceCents,
+    }));
+  const totalCents = items.reduce((sum, item) => sum + item.quantity * item.unit_price_cents, 0);
+  const submitting = phase.name === 'submitting';
+  const canSubmit = !submitting && items.length > 0;
+
+  function changeQuantity(sku, value) {
+    const quantity = Math.max(0, Math.min(MAX_QUANTITY, Number.parseInt(value, 10) || 0));
+    setQuantities((current) => ({ ...current, [sku]: quantity }));
+  }
+
+  function resetAttempt() {
+    attempt.current = { key: null, fingerprint: null };
+  }
+
+  async function placeOrder() {
+    if (requestInFlight.current || items.length === 0) return;
+    requestInFlight.current = true;
+
+    const payload = { customer_id: customerId, currency: CURRENCY, items };
+    const fingerprint = payloadFingerprint(payload);
+
+    // Same cart = same key, so retries reuse it. A changed cart starts a new attempt.
+    // If another tab is already placing this cart, reuse its key.
+    if (attempt.current.fingerprint !== fingerprint) {
+      const key = findKeyForCart(fingerprint) ?? newIdempotencyKey();
+      attempt.current = { key, fingerprint };
+      rememberKeyForCart(fingerprint, key);
+    }
+
+    setPhase({ name: 'submitting' });
+    try {
+      const result = await submit(payload, attempt.current.key);
+
+      if (result.outcome === 'success') {
+        forgetKeyForCart(fingerprint);
+        resetAttempt();
+        clearAttempt();
+        setPhase({ name: 'success', order: result.order });
+      } else if (result.outcome === 'error') {
+        // Final rejection: forget the attempt so a reload does not resend it.
+        forgetKeyForCart(fingerprint);
+        resetAttempt();
+        setPhase({ name: 'error', message: result.message });
+      } else {
+        // Unknown outcome: keep the key, so pressing the button again is safe.
+        setPhase({ name: 'unknown', message: result.message });
+      }
+    } finally {
+      requestInFlight.current = false;
+      setIsResumed(false);
+    }
+  }
+
+  // Keep the cart and key saved on every change, so a reload resumes the same attempt.
   useEffect(() => {
-    if (state.phase === 'success') return;
+    if (phase.name === 'success') return;
     saveAttempt({
       quantities,
       customerId,
       key: attempt.current.key,
       fingerprint: attempt.current.fingerprint,
     });
-  }, [quantities, customerId, state.phase]);
+  }, [quantities, customerId, phase.name]);
 
-  const items = PRODUCTS
-    .filter((p) => quantities[p.sku] > 0)
-    .map((p) => ({ sku: p.sku, quantity: quantities[p.sku], unit_price_cents: p.priceCents }));
-  const totalCents = items.reduce((sum, i) => sum + i.quantity * i.unit_price_cents, 0);
-
-  function setQty(sku, value) {
-    const n = Math.max(0, Math.min(100, Number.parseInt(value, 10) || 0));
-    setQuantities((q) => ({ ...q, [sku]: n }));
-  }
-
-  async function placeOrder() {
-    if (inFlight.current || items.length === 0) return;
-    inFlight.current = true;
-    setRestored(false);
-
-    const payload = { customer_id: customerId.trim(), currency: 'USD', items };
-    const fingerprint = payloadFingerprint(payload);
-    // Same cart = same key (retries reuse it). Changed cart = new attempt.
-    if (attempt.current.fingerprint !== fingerprint) {
-      attempt.current = { key: newIdempotencyKey(), fingerprint };
-    }
-
-    setState({ phase: 'submitting' });
-    try {
-      const result = await submit(payload, attempt.current.key);
-      if (result.outcome === 'success') {
-        attempt.current = { key: null, fingerprint: null };
-        clearAttempt();
-        setState({ phase: 'success', order: result.order });
-      } else if (result.outcome === 'error') {
-        setState({ phase: 'error', message: result.message });
-      } else {
-        setState({ phase: 'unknown', message: result.message });
-      }
-    } finally {
-      inFlight.current = false;
-    }
-  }
-
-  const submitting = state.phase === 'submitting';
-  const canSubmit = !submitting && items.length > 0 && customerId.trim() !== '';
+  // A reload with a saved key means an order was sent but its response was lost.
+  // Resend with the same key: the server returns the original order, not a new one.
+  // Runs once, on the first render only.
+  useEffect(() => {
+    if (saved.key && items.length > 0) placeOrder();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-4 py-10 text-slate-900 sm:px-6">
-      <header className="mb-10 border-b border-slate-200 pb-4">
-        <h1 className="text-lg font-semibold tracking-tight">ONEORDER</h1>
+    <main className="page">
+      <header className="header">
+        <p className="brand">ONEORDER</p>
       </header>
 
-      {state.phase === 'success' ? (
-        <section aria-live="polite" className="space-y-4">
-          <h2 className="text-2xl font-semibold tracking-tight">Order placed</h2>
-          <dl className="space-y-2 text-sm">
-            <div className="flex gap-2">
-              <dt className="text-slate-600">Order ID</dt>
-              <dd className="break-all font-mono">{state.order.id}</dd>
-            </div>
-            <div className="flex gap-2">
-              <dt className="text-slate-600">Total</dt>
-              <dd>{formatMoney(state.order.total_cents)}</dd>
-            </div>
+      {phase.name === 'success' ? (
+        <section className="receipt" aria-live="polite">
+          <h2>Order placed</h2>
+          <dl>
+            <dt>Order ID</dt>
+            <dd className="order-id">{phase.order.id}</dd>
+            <dt>Total</dt>
+            <dd>{formatMoney(phase.order.total_cents)}</dd>
           </dl>
           <button
             type="button"
-            className="h-11 rounded-lg border border-slate-300 px-5 text-base font-medium text-slate-900 transition-colors duration-150 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            className="secondary"
             onClick={() => {
               setQuantities({});
-              setState({ phase: 'idle' });
+              setPhase({ name: 'idle' });
             }}
           >
             New order
@@ -126,79 +171,52 @@ export default function App({ submit = submitCheckout }) {
         </section>
       ) : (
         <form
-          className="space-y-8"
-          onSubmit={(e) => {
-            e.preventDefault();
+          onSubmit={(event) => {
+            event.preventDefault();
             placeOrder();
           }}
         >
-          <section className="space-y-3">
-            <h2 className="text-sm font-medium text-slate-600">Items</h2>
-            <ul className="divide-y divide-slate-200 border-y border-slate-200">
-              {PRODUCTS.map((p) => (
-                <li key={p.sku} className="flex items-center justify-between gap-4 py-4">
-                  <div>
-                    <p className="text-sm font-medium">{p.name}</p>
-                    <p className="text-sm text-slate-600">{formatMoney(p.priceCents)}</p>
-                  </div>
-                  <label className="flex items-center gap-2 text-sm text-slate-600">
-                    <span className="sr-only">Quantity for {p.name}</span>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min="0"
-                      max="100"
-                      value={quantities[p.sku] ?? 0}
-                      onChange={(e) => setQty(p.sku, e.target.value)}
-                      disabled={submitting}
-                      className={`${inputClass} w-24 text-right`}
-                    />
-                  </label>
-                </li>
-              ))}
-            </ul>
-            {items.length === 0 && (
-              <p className="text-sm text-slate-600">Choose a quantity to continue.</p>
-            )}
-          </section>
+          <h2>Products</h2>
+          <ul className="products">
+            {PRODUCTS.map((product) => (
+              <li key={product.sku} className="product">
+                <img className="product-image" src={product.image} alt={product.alt} loading="lazy" />
+                <p className="product-name">{product.name}</p>
+                <p className="product-price">{formatMoney(product.priceCents)}</p>
+                <label className="field">
+                  Quantity
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="0"
+                    max={MAX_QUANTITY}
+                    aria-label={`Quantity for ${product.name}`}
+                    value={quantities[product.sku] ?? 0}
+                    onChange={(event) => changeQuantity(product.sku, event.target.value)}
+                    disabled={submitting}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
 
-          <div className="space-y-2">
-            <label htmlFor="customer-id" className="block text-sm font-medium">
-              Customer ID
-            </label>
-            <input
-              id="customer-id"
-              type="text"
-              autoComplete="off"
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
-              disabled={submitting}
-              maxLength={64}
-              className={inputClass}
-            />
+          <div className="summary">
+            <div>
+              <p className="total">Total {formatMoney(totalCents)}</p>
+              <button type="submit" className="primary" disabled={!canSubmit}>
+                {submitting ? 'Placing order...' : 'Place order'}
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-base">
-              <span className="text-slate-600">Total </span>
-              <span className="font-semibold tabular-nums">{formatMoney(totalCents)}</span>
-            </p>
-            <button type="submit" disabled={!canSubmit} className={buttonClass}>
-              {submitting ? 'Placing order...' : 'Place order'}
-            </button>
-          </div>
-
-          {restored && state.phase === 'idle' && (
-            <p className="text-sm text-slate-600">
-              Your previous checkout was restored after a reload. Placing the order again will not create a duplicate.
+          {items.length === 0 && <p className="notice muted">Choose a quantity to continue.</p>}
+          {isResumed && submitting && (
+            <p className="notice muted">
+              Confirming your order after a reload. It will not be placed twice.
             </p>
           )}
-          {state.phase === 'error' && (
-            <p role="alert" className="text-sm text-red-700">{state.message}</p>
-          )}
-          {state.phase === 'unknown' && (
-            <p role="alert" className="text-sm text-amber-800">{state.message}</p>
-          )}
+          {phase.name === 'error' && <p role="alert" className="notice error">{phase.message}</p>}
+          {phase.name === 'unknown' && <p role="alert" className="notice warn">{phase.message}</p>}
         </form>
       )}
     </main>

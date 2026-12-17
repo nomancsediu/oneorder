@@ -45,7 +45,7 @@ class Order(models.Model):
     customer_id = models.CharField(max_length=64)
     # Money is stored as integer minor units (cents) to avoid float rounding.
     total_cents = models.PositiveIntegerField()
-    currency = models.CharField(max_length=3, default='USD')
+    currency = models.CharField(max_length=3, default='BDT')
     # One order per idempotency key, enforced by the database.
     idempotency = models.OneToOneField(
         IdempotencyKey,

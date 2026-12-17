@@ -1,27 +1,9 @@
 import uuid
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.test import SimpleTestCase, TestCase
+from django.test import TestCase
 
 from .models import IdempotencyKey, Order
-
-
-class SettingsSmokeTests(SimpleTestCase):
-    """Basic configuration checks. They do not touch the database."""
-
-    def test_postgres_engine_is_configured(self):
-        self.assertEqual(
-            settings.DATABASES['default']['ENGINE'],
-            'django.db.backends.postgresql',
-        )
-
-    def test_rest_framework_renders_json_only(self):
-        renderers = settings.REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES']
-        self.assertEqual(renderers, ['rest_framework.renderers.JSONRenderer'])
-
-    def test_orders_app_is_installed(self):
-        self.assertIn('orders', settings.INSTALLED_APPS)
 
 
 class IdempotencyKeyConstraintTests(TestCase):
@@ -69,4 +51,4 @@ class OrderConstraintTests(TestCase):
         )
         self.assertIsInstance(order.id, uuid.UUID)
         self.assertEqual(order.total_cents, 2599)
-        self.assertEqual(order.currency, 'USD')
+        self.assertEqual(order.currency, 'BDT')

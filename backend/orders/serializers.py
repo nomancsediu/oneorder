@@ -11,7 +11,7 @@ class LineItemSerializer(serializers.Serializer):
 
 class CheckoutSerializer(serializers.Serializer):
     customer_id = serializers.CharField(max_length=64)
-    currency = serializers.ChoiceField(choices=['USD'], default='USD')
+    currency = serializers.ChoiceField(choices=['BDT', 'USD'], default='BDT')
     items = LineItemSerializer(many=True, allow_empty=False, max_length=50)
 
     def validate(self, attrs):

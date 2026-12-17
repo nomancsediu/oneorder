@@ -49,35 +49,41 @@ def checkout(customer_id, key, data):
 
     for _ in range(MAX_CLAIM_ATTEMPTS):
         with transaction.atomic():
-            try:
-                # Savepoint: a unique violation here must not poison the outer
-                # transaction, so we can still lock the existing row below.
-                with transaction.atomic():
-                    record = IdempotencyKey.objects.create(
-                        customer_id=customer_id,
-                        key=key,
-                        request_hash=digest,
-                    )
-            except IntegrityError:
-                record = None
+            record = _claim_key(customer_id, key, digest)
+            if record is not None:
+                body = _create_order(record, customer_id, data)
+                return CheckoutResult(201, body)
 
-            if record is None:
-                # Another request owns this key. This blocks until that
-                # transaction commits or rolls back, then reads the result.
-                existing = (
-                    IdempotencyKey.objects.select_for_update()
-                    .filter(customer_id=customer_id, key=key)
-                    .first()
-                )
-                if existing is None:
-                    # The owner rolled back. Loop and try to claim the key.
-                    continue
+            # Another request owns this key. Waits for it to commit or roll back.
+            existing = _lock_existing_key(customer_id, key)
+            if existing is not None:
                 return _replay(existing, digest)
-
-            body = _create_order(record, customer_id, data)
-            return CheckoutResult(201, body)
+            # The owner rolled back, so the key is free again: try to claim it.
 
     raise RequestInProgress()
+
+
+def _claim_key(customer_id, key, digest):
+    """Insert the key row. Returns it, or None if another request already owns the key."""
+    try:
+        # Savepoint: a unique violation must not abort the outer transaction,
+        # because we still need to lock the existing row afterwards.
+        with transaction.atomic():
+            return IdempotencyKey.objects.create(
+                customer_id=customer_id,
+                key=key,
+                request_hash=digest,
+            )
+    except IntegrityError:
+        return None
+
+
+def _lock_existing_key(customer_id, key):
+    return (
+        IdempotencyKey.objects.select_for_update()
+        .filter(customer_id=customer_id, key=key)
+        .first()
+    )
 
 
 def _replay(existing, digest):

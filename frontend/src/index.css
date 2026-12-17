@@ -1,1 +1,326 @@
-@import "tailwindcss";
+/* Minimal, plain CSS. No framework classes needed. */
+
+:root {
+  --text: #111827;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --accent: #2563eb;
+  --accent-dark: #1d4ed8;
+  --danger: #b91c1c;
+  --warn: #92400e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: #f9fafb;
+  line-height: 1.5;
+}
+
+.page {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 32px;
+}
+
+.brand {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+h2 {
+  margin: 0 0 16px;
+  font-size: 20px;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Product grid: 1 column on phones, 3 on wide screens. */
+.products {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px;
+}
+
+@media (min-width: 640px) {
+  .products {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.product {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Every card has the same photo size, and the same name height (2 lines),
+   so the price and quantity line up across cards. */
+.product-image {
+  display: block;
+  flex-shrink: 0;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #f3f4f6;
+}
+
+.product-name {
+  margin: 0;
+  font-weight: 600;
+  min-height: 3em;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.product .field {
+  margin-top: auto;
+}
+
+.product-price {
+  margin: 0;
+  color: var(--muted);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+input {
+  font: inherit;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid #9ca3af;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+}
+
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input:disabled {
+  background: #f3f4f6;
+  opacity: 0.6;
+}
+
+.product .field input {
+  width: 100%;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+
+.total {
+  font-size: 18px;
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent-dark);
+}
+
+.primary:disabled {
+  background: #d1d5db;
+  cursor: not-allowed;
+}
+
+.secondary {
+  background: #fff;
+  border-color: #d1d5db;
+  color: var(--text);
+}
+
+.secondary:hover {
+  background: #f3f4f6;
+}
+
+.notice {
+  margin: 16px 0 0;
+  font-size: 14px;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.receipt {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 520px;
+}
+
+.receipt dl {
+  margin: 0 0 24px;
+}
+
+.receipt dt {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.receipt dd {
+  margin: 0 0 12px;
+}
+
+.order-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  word-break: break-all;
+}
+
+/* Phones: compact layout so the whole checkout fits on one screen.
+   Each product is a row: small photo on the left, details on the right. */
+@media (max-width: 639px) {
+  .page {
+    padding: 12px 12px 16px;
+  }
+
+  .header {
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+  }
+
+  h2 {
+    margin-bottom: 8px;
+    font-size: 17px;
+  }
+
+  .products {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .product {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    column-gap: 12px;
+    row-gap: 4px;
+    align-items: center;
+    padding: 10px;
+    border-radius: 10px;
+  }
+
+  .product-image {
+    grid-row: span 3;
+    width: 72px;
+    height: 72px;
+    aspect-ratio: auto;
+  }
+
+  .product-name {
+    min-height: 0;
+    font-size: 14px;
+    line-height: 1.3;
+    -webkit-line-clamp: 2;
+  }
+
+  .product-price {
+    font-size: 13px;
+  }
+
+  .product .field {
+    margin-top: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .product .field input {
+    width: 84px;
+    height: 36px;
+  }
+
+  .summary {
+    gap: 8px;
+    padding-top: 12px;
+  }
+
+  .summary > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: 12px;
+  }
+
+  .total {
+    font-size: 16px;
+  }
+
+  button {
+    height: 40px;
+  }
+
+  .notice {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+}

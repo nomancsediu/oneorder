@@ -10,8 +10,8 @@
 // - If every attempt fails the outcome is unknown: the order may or may not
 //   exist. The caller keeps the same key so a later click is still safe.
 
-export const RETRY_DELAYS_MS = [500, 1000, 2000];
-export const REQUEST_TIMEOUT_MS = 10000;
+const RETRY_DELAYS_MS = [500, 1000, 2000];
+const REQUEST_TIMEOUT_MS = 10000;
 
 const RETRYABLE_STATUS = new Set([409, 500, 502, 503, 504]);
 
@@ -26,7 +26,7 @@ export function payloadFingerprint(payload) {
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function postCheckout(payload, key, { fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+async function postCheckout(payload, key, { fetchImpl = fetch, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -53,7 +53,9 @@ export async function submitCheckout(payload, key, options = {}) {
     delays = RETRY_DELAYS_MS,
   } = options;
 
-  for (let attempt = 0; attempt <= delays.length; attempt++) {
+  const totalTries = delays.length + 1;
+
+  for (let tryNumber = 0; tryNumber < totalTries; tryNumber++) {
     try {
       const { status, data } = await postCheckout(payload, key, { fetchImpl });
       if (status === 201) {
@@ -69,8 +71,10 @@ export async function submitCheckout(payload, key, options = {}) {
     } catch {
       // Network failure or timeout. Retry with the same key.
     }
-    if (attempt < delays.length) {
-      await sleep(delays[attempt]);
+
+    const isLastTry = tryNumber === delays.length;
+    if (!isLastTry) {
+      await sleep(delays[tryNumber]);
     }
   }
 

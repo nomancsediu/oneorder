@@ -204,3 +204,12 @@ class ConcurrentCheckoutTests(TransactionTestCase):
         self.assertEqual(errors, [])
         self.assertEqual({code for code, _ in results}, {201})
         self.assertEqual(Order.objects.count(), 20)
+
+
+class CurrencyTests(TestCase):
+    def test_bdt_is_accepted_and_stored(self):
+        data = payload()
+        data['currency'] = 'BDT'
+        r = APIClient().post(URL, data, format='json', HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()['currency'], 'BDT')
