@@ -81,11 +81,11 @@ The backend tests need the PostgreSQL container running (`docker compose up -d d
 
 - Set `DJANGO_SECRET_KEY` to a long random value, `DJANGO_DEBUG=false`, and
   `DJANGO_ALLOWED_HOSTS` to your domain. The defaults are for local use only.
-- The `web` service (nginx) serves the built frontend on port 80 and forwards
-  `/api/` to the Django service, so the frontend and API share one origin.
-  Point your domain's A record at the server, put the domain in
-  `DJANGO_ALLOWED_HOSTS`, and open port 80 in the firewall. Keep the database
-  port closed to the public.
+- The `web` service (Caddy) serves the built frontend, forwards `/api/` to the
+  Django service, and handles automatic HTTPS (Let's Encrypt) for the
+  production domain in `frontend/Caddyfile`. Point the domain's A record at
+  the server, put the domain in `DJANGO_ALLOWED_HOSTS`, and open ports 80 and
+  443 in the firewall. Keep the database port closed to the public.
 - Run `migrate` before starting new API containers. The current Compose file
   runs it on every start, which is fine for one instance.
 - Use a managed PostgreSQL or a volume with backups. Do not use the default

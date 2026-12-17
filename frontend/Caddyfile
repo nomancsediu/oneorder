@@ -1,0 +1,18 @@
+# Production website for this domain. Caddy gets and renews the HTTPS
+# certificate automatically (Let's Encrypt). Ports 80 and 443 must be open.
+
+oneorder.abdnoman.com {
+	encode gzip
+
+	# API calls go to Django on the same origin.
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	# Single-page app: unknown paths fall back to index.html.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

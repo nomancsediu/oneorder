@@ -9,10 +9,10 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# Serve stage: static files only, handled by nginx.
-FROM nginx:1.27-alpine
+# Serve stage: Caddy (automatic HTTPS) with the static build.
+FROM caddy:2-alpine
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
 
-EXPOSE 80
+EXPOSE 80 443
