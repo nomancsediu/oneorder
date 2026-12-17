@@ -59,3 +59,13 @@ class Order(models.Model):
 
     def __str__(self):
         return f'Order {self.id} ({self.customer_id})'
+
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name='items')
+    sku = models.CharField(max_length=64)
+    quantity = models.PositiveIntegerField()
+    unit_price_cents = models.PositiveIntegerField()
+
+    def __str__(self):
+        return f'{self.sku} x{self.quantity}'
