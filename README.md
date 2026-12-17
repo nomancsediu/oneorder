@@ -108,9 +108,3 @@ Backend concurrency tests use 20 real threads on real PostgreSQL. Frontend tests
 - No authentication, customer ID is per-browser, not a logged-in user (not in the brief).
 - DB idempotency keys never expire (browser shared keys expire in 30 min).
 - No Playwright browser E2E test; behaviour is covered by component/API tests and verified live.
-
-<div align="center">
-
-**Live:** https://oneorder.abdnoman.com · One checkout. One order. No duplicates.
-
-</div>
