@@ -1,10 +1,15 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import App from './App.jsx';
+
+beforeEach(() => {
+  sessionStorage.clear();
+});
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const placeOrderButton = () => screen.getByRole('button', { name: /place order/i });
@@ -116,5 +121,58 @@ describe('App checkout', () => {
     const keys = fetchMock.mock.calls.map(([, init]) => init.headers['Idempotency-Key']);
     expect(keys[0]).toBeTruthy();
     expect(keys[1]).toBe(keys[0]);
+  });
+});
+
+describe('App reload recovery', () => {
+  it('restores the cart and reuses the same key after a reload during a request', async () => {
+    // First page load: the request is in flight and never answers before the reload.
+    const first = vi.fn(() => new Promise(() => {}));
+    const firstRender = render(<App submit={first} />);
+    chooseOneNotebook();
+    fireEvent.click(placeOrderButton());
+    expect(first).toHaveBeenCalledTimes(1);
+    const keyBeforeReload = first.mock.calls[0][1];
+    firstRender.unmount(); // simulates the page being reloaded
+
+    // Second page load: cart and key come back from sessionStorage.
+    const second = vi.fn().mockResolvedValue({
+      outcome: 'success',
+      order: { id: 'order-after-reload', total_cents: 1250 },
+    });
+    render(<App submit={second} />);
+    expect(quantityInput('Paperback notebook').value).toBe('1');
+    expect(screen.getByText(/restored after a reload/i)).toBeTruthy();
+
+    fireEvent.click(placeOrderButton());
+    await screen.findByText('order-after-reload');
+    expect(second.mock.calls[0][1]).toBe(keyBeforeReload);
+  });
+
+  it('clears the saved attempt after a confirmed order', async () => {
+    const submit = vi.fn().mockResolvedValue({
+      outcome: 'success',
+      order: { id: 'order-done', total_cents: 1250 },
+    });
+    render(<App submit={submit} />);
+    chooseOneNotebook();
+    fireEvent.click(placeOrderButton());
+    await screen.findByText('order-done');
+
+    expect(sessionStorage.getItem('oneorder.checkoutAttempt')).toBeNull();
+  });
+
+  it('still works when sessionStorage is blocked', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    const submit = vi.fn(() => new Promise(() => {}));
+    render(<App submit={submit} />);
+    chooseOneNotebook();
+    fireEvent.click(placeOrderButton());
+    expect(submit).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   newIdempotencyKey,
   payloadFingerprint,
   submitCheckout,
 } from './checkout.js';
+import { clearAttempt, loadAttempt, saveAttempt } from './attemptStorage.js';
 
 // Sample catalog for the demo. Prices are placeholders, not real products.
 export const PRODUCTS = [
@@ -29,13 +30,27 @@ const buttonClass =
   'disabled:cursor-not-allowed disabled:bg-slate-300';
 
 export default function App({ submit = submitCheckout }) {
-  const [quantities, setQuantities] = useState({});
-  const [customerId, setCustomerId] = useState('customer-1');
+  // Restore the in-progress attempt after a reload, if there is one.
+  const [initial] = useState(() => loadAttempt() ?? {});
+  const [quantities, setQuantities] = useState(initial.quantities ?? {});
+  const [customerId, setCustomerId] = useState(initial.customerId ?? 'customer-1');
+  const [restored, setRestored] = useState(Boolean(initial.key));
   const [state, setState] = useState({ phase: 'idle' });
 
   // Refs, not state: a second click in the same tick must see the first one.
   const inFlight = useRef(false);
-  const attempt = useRef({ key: null, fingerprint: null });
+  const attempt = useRef({ key: initial.key ?? null, fingerprint: initial.fingerprint ?? null });
+
+  // Persist the cart and the key on every change, so a reload resumes the same attempt.
+  useEffect(() => {
+    if (state.phase === 'success') return;
+    saveAttempt({
+      quantities,
+      customerId,
+      key: attempt.current.key,
+      fingerprint: attempt.current.fingerprint,
+    });
+  }, [quantities, customerId, state.phase]);
 
   const items = PRODUCTS
     .filter((p) => quantities[p.sku] > 0)
@@ -50,6 +65,7 @@ export default function App({ submit = submitCheckout }) {
   async function placeOrder() {
     if (inFlight.current || items.length === 0) return;
     inFlight.current = true;
+    setRestored(false);
 
     const payload = { customer_id: customerId.trim(), currency: 'USD', items };
     const fingerprint = payloadFingerprint(payload);
@@ -63,6 +79,7 @@ export default function App({ submit = submitCheckout }) {
       const result = await submit(payload, attempt.current.key);
       if (result.outcome === 'success') {
         attempt.current = { key: null, fingerprint: null };
+        clearAttempt();
         setState({ phase: 'success', order: result.order });
       } else if (result.outcome === 'error') {
         setState({ phase: 'error', message: result.message });
@@ -171,6 +188,11 @@ export default function App({ submit = submitCheckout }) {
             </button>
           </div>
 
+          {restored && state.phase === 'idle' && (
+            <p className="text-sm text-slate-600">
+              Your previous checkout was restored after a reload. Placing the order again will not create a duplicate.
+            </p>
+          )}
           {state.phase === 'error' && (
             <p role="alert" className="text-sm text-red-700">{state.message}</p>
           )}
