@@ -81,10 +81,11 @@ The backend tests need the PostgreSQL container running (`docker compose up -d d
 
 - Set `DJANGO_SECRET_KEY` to a long random value, `DJANGO_DEBUG=false`, and
   `DJANGO_ALLOWED_HOSTS` to your domain. The defaults are for local use only.
-- Serve the built frontend (`npm run build` writes `frontend/dist`) from a
-  static host or reverse proxy, and forward `/api/` to the gunicorn service.
-  The frontend uses relative `/api/` URLs, so it needs the same origin
-  (or a proxy) for the API.
+- The `web` service (nginx) serves the built frontend on port 80 and forwards
+  `/api/` to the Django service, so the frontend and API share one origin.
+  Point your domain's A record at the server, put the domain in
+  `DJANGO_ALLOWED_HOSTS`, and open port 80 in the firewall. Keep the database
+  port closed to the public.
 - Run `migrate` before starting new API containers. The current Compose file
   runs it on every start, which is fine for one instance.
 - Use a managed PostgreSQL or a volume with backups. Do not use the default
